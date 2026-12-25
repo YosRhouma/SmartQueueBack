@@ -1,5 +1,7 @@
 import json
+from urllib.parse import urlparse
 
+from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework import status
@@ -9,7 +11,7 @@ from apps.users.models import CitizenProfile, User
 
 
 class AuthAPITest(APITestCase):
-    def test_register_creates_user_and_returns_tokens(self):
+    def test_register_creates_inactive_user_and_sends_verification_email(self):
         url = reverse('register')
         payload = {
             'username': 'demo_user',
@@ -21,9 +23,26 @@ class AuthAPITest(APITestCase):
         response = self.client.post(url, payload, format='json')
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertTrue(User.objects.filter(username='demo_user').exists())
-        self.assertIn('access', response.data)
-        self.assertIn('refresh', response.data)
+        user = User.objects.get(username='demo_user')
+        self.assertFalse(user.is_active)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('verify-email', mail.outbox[0].body)
+
+    def test_verification_link_activates_account(self):
+        response = self.client.post(reverse('register'), {
+            'username': 'unverified_user',
+            'email': 'unverified@example.com',
+            'password': 'StrongPass123',
+            'role': User.Role.CITIZEN,
+        }, format='json')
+
+        verification_path = urlparse(mail.outbox[0].body.rsplit(': ', 1)[1]).path
+        verification_response = self.client.get(verification_path)
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(verification_response.status_code, status.HTTP_302_FOUND)
+        self.assertEqual(verification_response['Location'], 'http://localhost:4200/login')
+        self.assertTrue(User.objects.get(username='unverified_user').is_active)
 
     def test_login_accepts_email_and_password(self):
         user = User.objects.create_user(

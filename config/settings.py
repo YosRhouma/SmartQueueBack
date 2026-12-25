@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 from datetime import timedelta
+from decouple import config
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -154,6 +155,18 @@ SIMPLE_JWT = {
     'BLACKLIST_AFTER_ROTATION': True,
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
+
+# In development, e-mails are printed in the terminal. Set these values in
+# .env to use SMTP. EMAIL_USER / EMAIL_PASSWORD / EMAIL_FROM are project names.
+EMAIL_BACKEND = config('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
+EMAIL_HOST = config('EMAIL_HOST', default='')
+EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
+EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=True, cast=bool)
+EMAIL_HOST_USER = config('EMAIL_USER', default='')
+EMAIL_HOST_PASSWORD = config('EMAIL_PASSWORD', default='')
+DEFAULT_FROM_EMAIL = config('EMAIL_FROM', default='noreply@smartqueue.local')
+# Page displayed after a user validates the e-mail link.
+FRONTEND_LOGIN_URL = config('FRONTEND_LOGIN_URL', default='http://localhost:4200/login')
 
 SWAGGER_SETTINGS = {
     'SECURITY_DEFINITIONS': {

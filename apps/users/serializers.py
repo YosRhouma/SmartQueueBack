@@ -91,7 +91,8 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         password = validated_data.pop('password')
-        user = User.objects.create_user(password=password, **validated_data)
+        # A new account must be activated through the link sent by e-mail.
+        user = User.objects.create_user(password=password, is_active=False, **validated_data)
         return user
 
 
@@ -105,8 +106,10 @@ class LoginSerializer(serializers.Serializer):
         except User.DoesNotExist:
             raise serializers.ValidationError({'detail': 'Invalid email or password.'})
 
-        if not user.check_password(attrs['password']) or not user.is_active:
+        if not user.check_password(attrs['password']):
             raise serializers.ValidationError({'detail': 'Invalid email or password.'})
+        if not user.is_active:
+            raise serializers.ValidationError({'detail': 'Please verify your email before logging in.'})
 
         refresh = RefreshToken.for_user(user)
         data = {}

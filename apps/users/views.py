@@ -1,4 +1,11 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.tokens import default_token_generator
+from django.core.mail import send_mail
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.utils.decorators import method_decorator
 from rest_framework import generics, permissions, status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -42,12 +49,51 @@ class RegisterAPIView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        refresh = RefreshToken.for_user(user)
+        verification_url = request.build_absolute_uri(reverse('verify-email', kwargs={
+            'uidb64': urlsafe_base64_encode(force_bytes(user.pk)),
+            'token': default_token_generator.make_token(user),
+        }))
+        html_message = f'''\
+        <div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #dbeafe;border-radius:10px;overflow:hidden">
+          <div style="background:#0d6efd;color:#fff;padding:22px;text-align:center"><h2 style="margin:0">SmartQueue</h2></div>
+          <div style="padding:28px;color:#1e3a5f">
+            <h3>Verify your email</h3>
+            <p>Click the button below to activate your SmartQueue account.</p>
+            <p style="text-align:center"><a href="{verification_url}" style="display:inline-block;background:#0d6efd;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">Verify my account</a></p>
+            <p style="font-size:12px;color:#64748b">If you did not create this account, ignore this email.</p>
+          </div>
+        </div>'''
+        send_mail(
+            subject='Verify your SmartQueue account',
+            message=f'Click this link to verify your account: {verification_url}',
+            from_email=None,
+            recipient_list=[user.email],
+            html_message=html_message,
+        )
         return Response({
             'user': UserSerializer(user).data,
-            'refresh': str(refresh),
-            'access': str(refresh.access_token),
+            'detail': 'Account created. Please check your email to verify it.',
         }, status=status.HTTP_201_CREATED)
+
+
+class VerifyEmailAPIView(APIView):
+    """Activate a new account from its one-time e-mail link."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request, uidb64, token):
+        try:
+            user_id = force_str(urlsafe_base64_decode(uidb64))
+            user = get_object_or_404(User, pk=user_id)
+        except (TypeError, ValueError, OverflowError):
+            return Response({'detail': 'Invalid verification link.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not default_token_generator.check_token(user, token):
+            return Response({'detail': 'Invalid or expired verification link.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        user.is_active = True
+        user.save(update_fields=['is_active'])
+        return redirect(settings.FRONTEND_LOGIN_URL)
 
 
 class LoginAPIView(APIView):
