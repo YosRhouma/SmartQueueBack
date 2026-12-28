@@ -66,7 +66,7 @@ class CurrentTicketAPIView(APIView):
 
     @swagger_auto_schema(tags=['Tickets'], operation_description='Return the authenticated citizen\'s active ticket.')
     def get(self, request):
-        ticket = Ticket.objects.filter(
+        ticket = Ticket.objects.with_people_ahead().filter(
             user=request.user, status__in=[Ticket.Status.WAITING, Ticket.Status.CALLED],
         ).select_related('institution').first()
         if ticket is None:
@@ -80,7 +80,7 @@ class UserTicketsAPIView(APIView):
 
     @swagger_auto_schema(tags=['Tickets'], operation_description='Return all tickets owned by the authenticated citizen.')
     def get(self, request):
-        tickets = Ticket.objects.filter(user=request.user).select_related('institution')
+        tickets = Ticket.objects.with_people_ahead().filter(user=request.user).select_related('institution')
         return Response(TicketSerializer(tickets, many=True).data)
 
 
@@ -91,7 +91,7 @@ class TicketDetailAPIView(APIView):
     @swagger_auto_schema(tags=['Tickets'], operation_description='Return one ticket owned by the authenticated citizen.')
     def get(self, request, pk):
         try:
-            ticket = Ticket.objects.select_related('institution').get(pk=pk, user=request.user)
+            ticket = Ticket.objects.with_people_ahead().select_related('institution').get(pk=pk, user=request.user)
         except Ticket.DoesNotExist:
             return Response({'detail': 'Ticket not found.'}, status=status.HTTP_404_NOT_FOUND)
         return Response(TicketSerializer(ticket).data)
@@ -155,9 +155,13 @@ class CallNextTicketAPIView(APIView):
             now = timezone.now()
             # Calling a new number completes the one that was being served.
             queue.filter(status=Ticket.Status.CALLED).update(status=Ticket.Status.SERVED, served_at=now)
-            next_ticket = queue.filter(status=Ticket.Status.WAITING).order_by('number').first()
+            next_ticket = queue.select_related('user', 'institution').filter(
+                status=Ticket.Status.WAITING,
+            ).order_by('number').first()
             if next_ticket is None:
-                served_ticket = queue.filter(status=Ticket.Status.SERVED, served_at=now).order_by('-served_at').first()
+                served_ticket = queue.select_related('institution').filter(
+                    status=Ticket.Status.SERVED, served_at=now,
+                ).order_by('-served_at').first()
                 if served_ticket is None:
                     return Response({'detail': 'No ticket in the queue.'}, status=status.HTTP_404_NOT_FOUND)
                 return Response(TicketSerializer(served_ticket).data)
@@ -174,7 +178,7 @@ class CallNextTicketAPIView(APIView):
             )
             if turn_created:
                 broadcast_notification(turn_notification)
-            next_waiting_ticket = queue.filter(
+            next_waiting_ticket = queue.select_related('user', 'institution').filter(
                 status=Ticket.Status.WAITING, number__gt=next_ticket.number,
             ).order_by('number').first()
             if next_waiting_ticket is not None:

@@ -73,6 +73,16 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
+Pour activer les WebSockets, utilisez Daphne plutôt que `python manage.py runserver` :
+
+```bash
+daphne -p 8000 config.asgi:application
+```
+
+`runserver` affiche l'avertissement de serveur de développement et ne sert pas
+la route WebSocket `/ws/notifications/`. Daphne sert les routes HTTP et
+WebSocket via l'application ASGI.
+
 ## Applications Django
 
 - `apps.users` : gestion des utilisateurs et des rôles.
@@ -88,6 +98,3 @@ Le projet utilise les fichiers Django par défaut pour l'instant. Pour éviter d
 
 swagger
 http://127.0.0.1:8000/api/docs/
-
-## nouvelle commande d'execution 
-daphne -p 8000 config.asgi:application

@@ -19,6 +19,9 @@ class TicketSerializer(serializers.ModelSerializer):
         # Only waiting tickets with a lower number remain ahead of this ticket.
         if ticket.status != Ticket.Status.WAITING:
             return 0
+        annotated_count = getattr(ticket, 'people_ahead_count', None)
+        if annotated_count is not None:
+            return annotated_count
         return Ticket.objects.filter(
             institution=ticket.institution,
             queue_date=ticket.queue_date,

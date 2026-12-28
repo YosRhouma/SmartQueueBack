@@ -4,6 +4,7 @@ URL configuration for config project.
 from django.contrib import admin
 from django.conf import settings
 from django.conf.urls.static import static
+from django.http import JsonResponse
 from django.urls import include, path
 from rest_framework import permissions
 from apps.tickets.views import CallNextTicketAPIView, InstitutionQueueAPIView
@@ -25,7 +26,13 @@ schema_view = get_schema_view(
     permission_classes=(permissions.AllowAny,),
 )
 
+
+def health_check(request):
+    """Lightweight endpoint for reverse proxies and uptime checks."""
+    return JsonResponse({'status': 'ok'})
+
 urlpatterns = [
+    path('health', health_check, name='health'),
     path('admin/', admin.site.urls),
     path('api/auth/', include('apps.users.urls')),
     path('api/institutions/', include('apps.institutions.urls')),

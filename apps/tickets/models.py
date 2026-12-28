@@ -1,8 +1,36 @@
 from django.db import models
-from django.db.models import Q
+from django.db.models import Case, Count, IntegerField, OuterRef, Q, Subquery, Value, When
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from apps.users.models import User
 from apps.institutions.models import Institution
+
+class TicketQuerySet(models.QuerySet):
+    def with_people_ahead(self):
+        """Calculate queue positions in SQL, rather than once per ticket."""
+        ahead = (
+            self.model.objects.filter(
+                institution_id=OuterRef('institution_id'),
+                queue_date=OuterRef('queue_date'),
+                status='waiting',
+                number__lt=OuterRef('number'),
+            )
+            .order_by()
+            .values('institution_id', 'queue_date')
+            .annotate(total=Count('pk'))
+            .values('total')[:1]
+        )
+        return self.annotate(
+            people_ahead_count=Case(
+                When(
+                    status='waiting',
+                    then=Coalesce(Subquery(ahead, output_field=IntegerField()), Value(0)),
+                ),
+                default=Value(0),
+                output_field=IntegerField(),
+            ),
+        )
+
 
 class Ticket(models.Model):
     class Status(models.TextChoices):
@@ -20,6 +48,8 @@ class Ticket(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     called_at = models.DateTimeField(null=True, blank=True)
     served_at = models.DateTimeField(null=True, blank=True)
+
+    objects = TicketQuerySet.as_manager()
 
     class Meta:
         ordering = ['created_at']

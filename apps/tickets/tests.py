@@ -89,6 +89,18 @@ class InstitutionQueueAPITest(APITestCase):
         self.assertEqual(current.data['people_ahead'], 1)
         self.assertEqual(private_ticket.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_ticket_list_calculates_queue_positions_in_one_sql_query(self):
+        self.reserve_ticket(self.first_citizen)
+        self.reserve_ticket(self.second_citizen)
+
+        # The queryset joins institution and computes people_ahead as a SQL
+        # subquery, so serializing the list cannot regress to N+1 queries.
+        with self.assertNumQueries(1):
+            response = self.client.get('/api/tickets/my-tickets/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data[0]['people_ahead'], 1)
+
     def test_queue_progress_creates_turn_notifications(self):
         first = self.reserve_ticket(self.first_citizen)
         second = self.reserve_ticket(self.second_citizen)
